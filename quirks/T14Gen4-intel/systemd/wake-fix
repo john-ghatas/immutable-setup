@@ -3,26 +3,47 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 case "$1" in
     post)
-        echo "Wake fix started at $(date)" >> /var/log/power-wake-fix.log
+        LOG="/var/log/power-wake-fix.log"
+        echo "=== Wake fix started at $(date) ===" >> $LOG
         
-        # 1. Wait for system initialization
         sleep 2
         
-        # 2. Inject raw ACPI performance kick
-        if [ -f /sys/firmware/acpi/platform_profile ]; then
-            echo "Kicking ACPI into performance..." >> /var/log/power-wake-fix.log
-            echo performance > /sys/firmware/acpi/platform_profile 2>> /var/log/power-wake-fix.log
-            
-            # 3. Hold performance state briefly to clear hardware lag
-            sleep 1.5
-            
-            # 4. Cleanly switch back to balanced via sysfs (Bypasses D-Bus)
-            echo "Settling back down to balanced mode..." >> /var/log/power-wake-fix.log
-            echo balanced > /sys/firmware/acpi/platform_profile 2>> /var/log/power-wake-fix.log
-        else
-            echo "Error: ACPI platform profile interface not found." >> /var/log/power-wake-fix.log
+        if command -v cpupower >/dev/null 2>&1; then
+            echo "Forcing CPU governor to performance..." >> $LOG
+            cpupower frequency-set --governor performance >> $LOG 2>&1
         fi
         
-        echo "Wake fix finished with status $?" >> /var/log/power-wake-fix.log
+        if command -v powerprofilesctl >/dev/null 2>&1; then
+            echo "Kicking power profile to performance..." >> $LOG
+            powerprofilesctl set performance >> $LOG 2>&1
+        else
+            if [ -f /sys/firmware/acpi/platform_profile ]; then
+                echo "Fallback: Kicking sysfs ACPI to performance..." >> $LOG
+                echo performance > /sys/firmware/acpi/platform_profile 2>> $LOG
+            fi
+        fi
+        
+        echo "Syncing hardware clock..." >> $LOG
+        hwclock --hctosys >> $LOG 2>&1
+        
+        sleep 2
+        
+        if command -v cpupower >/dev/null 2>&1; then
+            echo "Settling CPU governor back to powersave..." >> $LOG
+            cpupower frequency-set --governor powersave >> $LOG 2>&1 
+        fi
+        
+        if command -v powerprofilesctl >/dev/null 2>&1; then
+            echo "Settling power profile back to balanced..." >> $LOG
+            powerprofilesctl set balanced >> $LOG 2>&1
+        else
+            # Fallback naar sysfs
+            if [ -f /sys/firmware/acpi/platform_profile ]; then
+                echo "Fallback: Settling sysfs ACPI to balanced..." >> $LOG
+                echo balanced > /sys/firmware/acpi/platform_profile 2>> $LOG
+            fi
+        fi
+        
+        echo "=== Wake fix finished with status $? ===" >> $LOG
         ;;
 esac
