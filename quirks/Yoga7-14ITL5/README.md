@@ -6,12 +6,22 @@ Add these kargs to your system to stabilize the Yoga 7i 14ITL5 on Linux.
 
 ### Legacy [Stable]
 ```bash
-rpm-ostree kargs --append='pci=nocrs' --append='intel_pstate=passive' --append='intel_pstate=no_hwp' --append='i8042.nopnp=1' --append='i2c_designware.timeout=5000' --append='processor.max_cstate=1' --append='pcie_aspm=off'
+rpm-ostree kargs \
+  --append-if-missing='pci=nocrs' \
+  --append-if-missing='intel_pstate=passive' \
+  --append-if-missing='intel_pstate=no_hwp' \
+  --append-if-missing='i8042.nopnp=1' \
+  --append-if-missing='i2c_designware.timeout=5000' \
+  --append-if-missing='processor.max_cstate=1' \
+  --append-if-missing='pcie_aspm=off'
 ```
 
 ### Modern
 ```bash
-rpm-ostree kargs --append='pci=nocrs' --append='i8042.nopnp=1' --append='i2c_designware.timeout=2000' --append='intel_idle.max_cstate=0' --append="intel_epb_no_override"
+rpm-ostree kargs \
+  --append-if-missing='mem_sleep_default=deep' \
+  --append-if-missing='i915.force_probe=!9a49' \
+  --append-if-missing='xe.force_probe=9a49'
 ```
 
 ## Post-Sleep Input Fix (Touchpad & Pen)
