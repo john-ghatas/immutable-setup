@@ -19,6 +19,8 @@ echo "Starting touchpad configuration installation..."
 
 # Install SystemD unit
 sudo cp "$SERVICE_FILE" /etc/systemd/system/
+sudo mkdir -p /etc/systemd/system/touchpad-resume-fix.service.d
+printf '[Service]\nExecStartPre=/usr/bin/sleep 3\n' | sudo tee /etc/systemd/system/touchpad-resume-fix.service.d/delay.conf
 sudo systemctl daemon-reload
 sudo systemctl enable --now "$SERVICE_FILE"
 
@@ -26,6 +28,17 @@ sudo systemctl enable --now "$SERVICE_FILE"
 if [ ! -d "$POLKIT_DEST" ]; then
     sudo mkdir -p "$POLKIT_DEST"
 fi
+
 sudo cp "$POLKIT_FILE" "$POLKIT_DEST/"
 
 echo "Installation complete. System configured successfully."
+
+echo "Installing PPD and adding kargs parameters"
+sudo systemctl enable --now powertop
+rpm-ostree override remove tuned tuned-ppd --install power-profiles-daemon
+
+rpm-ostree kargs \
+  --append-if-missing='mem_sleep_default=deep' \
+  --append-if-missing='i915.force_probe=!9a49' \
+  --append-if-missing='xe.force_probe=9a49' \
+  --append-if-missing='pcie_aspm=force'
