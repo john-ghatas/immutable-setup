@@ -42,3 +42,52 @@ rpm-ostree kargs \
   --append-if-missing='i915.force_probe=!9a49' \
   --append-if-missing='xe.force_probe=9a49' \
   --append-if-missing='pcie_aspm=force'
+
+echo "Adding touchpad watch unit"
+
+# Watcher: starts touchpad-resume-fix when the touchpad falls back to mouse mode
+sudo tee /usr/local/sbin/touchpad-watch >/dev/null <<'EOF'
+#!/bin/bash
+NAME="ELAN06FA:00 04F3:3138 Mouse"
+
+find_mouse() {
+  for n in /sys/class/input/event*/device/name; do
+    if [ "$(cat "$n" 2>/dev/null)" = "$NAME" ]; then
+      e=${n%/device/name}
+      echo "/dev/input/${e##*/}"
+      return
+    fi
+  done
+}
+
+while true; do
+  node=$(find_mouse)
+  [ -c "$node" ] || { sleep 2; continue; }
+
+  # Waits here until the touchpad sends basic mouse events
+  if [ "$(head -c 24 "$node" 2>/dev/null | wc -c)" -eq 24 ]; then
+    echo "Fell back to mouse mode, running touchpad-resume-fix"
+    systemctl start touchpad-resume-fix.service
+    sleep 2
+  else
+    sleep 1
+  fi
+done
+EOF
+sudo chmod 755 /usr/local/sbin/touchpad-watch
+
+sudo tee /etc/systemd/system/touchpad-watch.service >/dev/null <<'EOF'
+[Unit]
+Description=Restore touchpad multitouch when it falls back to mouse mode
+
+[Service]
+ExecStart=/usr/local/sbin/touchpad-watch
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now touchpad-watch.service
